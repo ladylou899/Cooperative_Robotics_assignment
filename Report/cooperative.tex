@@ -1,0 +1,361 @@
+\documentclass{article}
+\usepackage[left=3cm,right=3cm,top=2cm,bottom=2cm]{geometry}
+\usepackage{makeidx}         % allows index generation
+\usepackage[pdftex]{graphicx,color}          % standard LaTeX graphics tool
+\DeclareGraphicsRule{.pdftex}{pdf}{.pdftex}{}
+                             % when including figure files
+\usepackage{multicol}        % used for the two-column index
+\usepackage[bottom]{footmisc}% places footnotes at page bottom
+
+\usepackage{booktabs}
+\usepackage{arydshln}
+\setlength\dashlinedash{0.5pt}
+\setlength\dashlinegap{1.5pt}
+\setlength\arrayrulewidth{0.3pt}
+
+\usepackage{amssymb}
+\usepackage{amsmath}
+\usepackage{pifont}
+\usepackage{bm}
+\usepackage{cancel}
+\usepackage{multirow}
+\usepackage{amsmath}
+\usepackage{epstopdf}
+\usepackage[caption=false,font=footnotesize]{subfig}
+
+
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+\DeclareGraphicsExtensions{.eps, .pdf, .png, .jpg}
+\graphicspath{{./images/},{./}}
+
+\newcommand{\red}[1]{{\color{red}#1}}
+\renewcommand{\vec}[1]{\bm{#1}}
+\newcommand{\mat}[1]{\bm{#1}}
+\newcommand{\cframe}[1]{$\langle #1 \rangle$}
+\newcommand{\prescript}[2]{\phantom{}^{#1}_{#2}}
+
+\newcommand\frontmatter{%
+    \cleardoublepage
+%%  \@mainmatterfalse
+  \pagenumbering{roman}}
+\newcommand\mainmatter{%
+    \cleardoublepage
+%%  \@mainmattertrue
+  \pagenumbering{arabic}}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{document}
+\frontmatter
+\onecolumn
+\vskip 1cm
+%\pagestyle{empty}
+\begin{center}
+\huge \textsc{Cooperative Robotics}\\
+\vskip 1cm
+
+\skip 0.5cm
+
+\vskip 5cm
+
+\normalsize
+Authors: Lidia Loubar (ID: 5989908), Ghomrani Amani (ID: 6237068) \\
+Email: lbrlydia@gmail.com \\
+Date: June 28, 2026 \\
+\end{center}
+\clearpage
+\mainmatter
+\section{Exercise 1: Implement a Complete Mission}
+
+\subsection{Q1: Report the unified hierarchy of tasks used, the actions and their tasks, specifying their priorities in each action.}
+
+\subsection{Q2: Comment the behaviour of the robot, supported by relevant plots. For example, show the altitude and the altitude activation to show that when the altitude becomes too small, the tasks gets activated and a minimum value is guaranteed.}
+
+\subsection{Q3: What is the Jacobian relationship for the Alignment to Target control task? How was the task reference computed?}
+
+\subsection{Q4: What have you done to guarantee that the nodule is within the manipulator's workspace?}
+
+\clearpage
+
+\section{Exercise 2: Bimanual Manipulation}
+
+The bimanual manipulation system consists of two Franka Emika Panda arms treated as a single 14-DOF kinematic chain and controlled by one Task-Priority Inverse Kinematics (TPIK) algorithm. The Denavit--Hartenberg parameters of a single arm are given in Fig.~\ref{fig:robot_spec}; both arms are identical. The left arm base coincides with the world frame, while the right arm base is placed at $[1.06,\,-0.01,\,0]^\top$\,m and rotated by $\pi$ about $z$. Each arm carries a tool frame located 21.24\,cm along the end-effector $z$-axis, rotated $-44.99^\circ$ about the same axis. The initial configuration of the two arms is shown in Fig.~\ref{fig:1}. The object is centred at ${}^w\vec{o}_o = [0.5,\,0,\,0.59]^\top$\,m with a length of 10\,cm, and the target position is ${}^w\vec{o}_g = [0.65,\,-0.35,\,0.28]^\top$\,m. At the grasp, each tool frame is rotated by $30^\circ$ about $y$ to align with the object axis, as illustrated in Fig.~\ref{fig:3}. A minimum end-effector altitude of 15\,cm is enforced as a safety constraint throughout the mission.
+
+\begin{figure}[htb]
+	\centering
+	\includegraphics[width=\textwidth]{dh-diagram.png}
+	\caption{\label{fig:robot_spec}Denavit--Hartenberg parameters of a single Franka Emika Panda arm, showing the joint frames and link dimensions. Both arms of the bimanual system share these parameters.}
+\end{figure}
+\begin{figure}[htb]
+	\centering
+	\includegraphics[width=0.6\textwidth]{initial_position.png}
+	\caption{\label{fig:1}Initial configuration of the two arms in the simulator, before the grasp.}
+\end{figure}
+\begin{figure}[htb]
+	\centering
+	\includegraphics[width=0.6\textwidth]{grasping_position.png}
+	\caption{\label{fig:3}Tool-frame orientation at the grasping configuration: the two tools face each other symmetrically along the object axis.}
+\end{figure}
+
+\subsection{Q1: Report the unified hierarchy of tasks used and their priorities in each action.}
+
+The TPIK manages six tasks in a single unified priority list that is reused across all three phases of the mission. At each time step, tasks irrelevant to the current phase are deactivated by setting their activation matrix to $\mat{A} = \mat{0}$; the active tasks compete in priority order, with lower numbers indicating higher precedence. Equality (E) tasks are either fully active or inactive; the Bimanual Rigid Constraint in particular is switched on with a binary, non-smooth activation once the grasp is established (motivated in Q3). Inequality (I) tasks (joint limits and minimum altitude) use smooth activation functions that engage only as the corresponding limit is approached. Table~\ref{tbl:bimanual_hierarchy} reports the full hierarchy.
+
+\begin{table}[htb]
+    \caption{Bimanual manipulation: task hierarchy per action. $\mathcal{A}_1$ = Move to Grasp, $\mathcal{A}_2$ = Move to Goal, $\mathcal{A}_3$ = Stop. Lower number = higher priority; blank = task deactivated.}
+    \label{tbl:bimanual_hierarchy}
+    \begin{center}
+        \footnotesize
+        \begin{tabular}{ccccc}
+            \toprule
+            Task & Type & $\mathcal{A}_{1}$ & $\mathcal{A}_{2}$ & $\mathcal{A}_{3}$ \\
+            \midrule
+            Bimanual Rigid Constraint  & E &   & 1 &   \\
+            \hdashline
+            Joint Limits               & I & 1 & 2 &   \\
+            \hdashline
+            Min Altitude (Left)        & I & 2 & 3 & 1 \\
+            \hdashline
+            Min Altitude (Right)       & I & 3 & 4 & 2 \\
+            \hdashline
+            Tool Task (Left)           & E & 4 & 5 &   \\
+            \hdashline
+            Tool Task (Right)          & E & 5 &   &   \\
+            \bottomrule
+        \end{tabular}
+    \end{center}
+\end{table}
+
+The ordering encodes the priorities of each phase. While reaching the grasp ($\mathcal{A}_1$), the joint-limit task is placed at the top so the arms can approach without violating their mechanical limits, and the two Tool Tasks drive each end-effector to its grasp pose using the remaining freedom. Once the object is grasped ($\mathcal{A}_2$), the Bimanual Rigid Constraint becomes the highest-priority task: preserving the rigid relationship between the two tool frames is what keeps the grasp from breaking, so it must be satisfied before anything else, with joint limits and minimum altitude immediately below it as safety tasks and the left Tool Task placed lowest to command the object motion (its goal is redirected to the object target, and the rigid constraint propagates that motion to the right arm). The right Tool Task is removed in $\mathcal{A}_2$ because, under the rigid constraint, the right end-effector's motion is fully determined by the left arm and the object — commanding it independently would conflict with the constraint. In $\mathcal{A}_3$, all motion and constraint tasks are removed and only the minimum-altitude tasks remain, holding the arms safely clear of the table.
+
+\subsection{Q2: What is the Jacobian relationship for the Joint Limits task? How was the task reference computed?}
+
+The joint-limit task prevents any joint from exceeding its mechanical range. It is an inequality (activation-gated) task placed at high priority but governed by an activation function, so it engages only when a joint approaches a limit. When all joints are safely inside their ranges its activation is zero and it consumes no degrees of freedom, leaving the lower-priority motion tasks unconstrained; when a joint nears a limit, the task activates and its high priority guarantees the limit is respected, if necessary at the expense of the motion tasks.
+
+Since the quantity being controlled is the joint vector itself, the task variable is $\vec{x}_{JL} = \vec{q} \in \mathbb{R}^{14}$ and the Jacobian relating $\dot{\vec{q}}$ to the task-space rate is simply the identity:
+\begin{equation}
+    \mat{J}_{JL} = \mat{I}_{14}
+\end{equation}
+
+The reference velocity drives each joint back toward the midpoint of its range at a rate proportional to its current displacement from that midpoint:
+\begin{equation}
+    \dot{\vec{x}}_{JL} = k\,\bigl(\vec{q}_{c} - \vec{q}\bigr), \qquad \vec{q}_{c} = \frac{\vec{q}_{min} + \vec{q}_{max}}{2}, \qquad k = 1.5
+\end{equation}
+
+so that a joint near a limit receives a strong corrective signal while a joint near the centre contributes essentially nothing. The bounds $\vec{q}_{min}$ and $\vec{q}_{max}$ are taken directly from the Franka Emika Panda datasheet.
+
+The activation is independent per joint. Each diagonal element $a_i$ of $\mat{A}_{JL} = \mathrm{diag}(a_1, \ldots, a_{14})$ rises from 0 to 1 only as the joint enters a buffer zone of $\delta = 0.1$\,rad near either limit:
+\begin{equation}
+    a_i = \max\!\Bigl(\sigma_{\downarrow}(q_i;\,q_{min,i},\;q_{min,i}+\delta),\;\;\sigma_{\uparrow}(q_i;\,q_{max,i}-\delta,\;q_{max,i})\Bigr), \qquad \delta = 0.1\;\mathrm{rad}
+\end{equation}
+
+where $\sigma_{\downarrow}$ and $\sigma_{\uparrow}$ are decreasing and increasing bell-shaped functions respectively. This per-joint smooth activation ensures that joints well within their range contribute nothing to the task output, leaving the null space fully available for lower-priority tasks.
+
+\subsection{Q3: What is the Jacobian relationship for the Bimanual Rigid Grasping Constraint task? How was the task reference computed?}
+
+Once the object is grasped, the two arms must behave as if rigidly connected to it: any relative velocity between the two tool frames would generate internal forces that could break the contact or deform the object. The Bimanual Rigid Constraint formalises this by enforcing that both tool frames produce identical Cartesian velocities at all times.
+
+Expressing the world-frame tool velocity of each arm through its geometric Jacobian:
+\begin{equation}
+    \dot{\vec{x}}_L = {}^w\mat{J}_{t,L}\,\dot{\vec{q}}_L, \qquad \dot{\vec{x}}_R = {}^w\mat{J}_{t,R}\,\dot{\vec{q}}_R
+\end{equation}
+the rigidity condition $\dot{\vec{x}}_L = \dot{\vec{x}}_R$ can be rewritten as a single linear equality on the full joint velocity vector of the 14-DOF chain:
+\begin{equation}
+    \Bigl[{}^w\mat{J}_{t,L} \;\Big|\; -{}^w\mat{J}_{t,R}\Bigr] \begin{bmatrix} \dot{\vec{q}}_L \\ \dot{\vec{q}}_R \end{bmatrix} = \vec{0}
+\end{equation}
+giving a task Jacobian and reference of:
+\begin{equation}
+    \mat{J}_{BC} = \Bigl[{}^w\mat{J}_{t,L} \;\Big|\; -{}^w\mat{J}_{t,R}\Bigr] \in \mathbb{R}^{6 \times 14}, \qquad \dot{\vec{x}}_{BC} = \vec{0}
+\end{equation}
+
+The zero reference reflects that the desired \emph{relative} velocity between the two frames is zero. The constraint says nothing about how fast the object itself should move — that is determined by the object velocity commanded at a higher level; it only requires the two arms to move in lockstep.
+
+The activation is strictly binary: $\mat{A}_{BC} = \mat{I}_6$ once the grasp is established (Phase 2), and $\mat{0}$ otherwise. A smooth ramp-up is intentionally avoided: a partially active constraint would allow residual relative slip between the tool frames during the transition, violating the rigid-body assumption. The switch is analogous to a gripper closing — either the grasp is fully established or it is not, with no intermediate state.
+
+\subsection{Q4: Comment the behaviour of the robots, using relevant plots.}
+
+The simulation runs for 35\,s and is divided into three phases, separated by vertical dashed lines in all plots.
+
+\textbf{Phase 1 — Move to Grasp ($t = 0$ to $\sim$20\,s):}
+The TPIK runs under action $\mathcal{A}_1$: the two Tool Tasks independently drive each end-effector to its prescribed grasp pose. Since the Bimanual Rigid Constraint is inactive, the two arms are kinematically decoupled and each can freely use all 7 of its own DOFs. During this phase, no object motion is commanded, so the desired velocity reference (dashed curves in Figs.~\ref{fig:bm_vel_left} and \ref{fig:bm_vel_right}) is zero while the actual end-effector velocities are non-zero as the arms approach their targets. The safety activation plot (Fig.~\ref{fig:bm_safety}) shows all activations at zero throughout Phase 1, confirming that the chosen grasp configuration does not bring any joint or end-effector close to a safety limit.
+
+\textbf{Phase 2 — Move to Goal ($t \approx 20$ to 28\,s):}
+When both tool frames converge to their grasp points within tolerance, the action switches to $\mathcal{A}_2$ and the Bimanual Rigid Constraint activates instantaneously (binary jump from 0 to 1 in the lower subplot of Fig.~\ref{fig:bm_constraint}). As established in Q3, the constraint forces the TPIK to find joint velocities that simultaneously satisfy the rigidity condition $\dot{\vec{x}}_L = \dot{\vec{x}}_R$ and the desired object motion. The effect is visible in the upper subplot of Fig.~\ref{fig:bm_constraint}: the inter-tool distance locks at the object length and remains constant for the entire phase, confirming that the kinematic constraint is enforced without drift. Figs.~\ref{fig:bm_vel_left} and \ref{fig:bm_vel_right} show that, at the Phase~1/2 transition, the actual end-effector velocities (solid lines) exhibit a transient as the rigid constraint engages, then settle toward the commanded object velocity (dashed lines) by the end of the phase, demonstrating that the TPIK propagates the object motion command through the constraint to the joint level.
+
+\textbf{Phase 3 — Stop ($t \approx 28$\,s onward):}
+The action switches to $\mathcal{A}_3$: all motion tasks are removed and joint velocities return to zero. The constraint deactivates (back to 0 in Fig.~\ref{fig:bm_constraint}) and only the minimum altitude tasks remain active. The end-effector velocities converge to zero, confirming a clean stop with no residual oscillation.
+
+\textbf{Stress test — one manipulator against multiple safety limits.}
+To stress the constraint task, the mission is repeated with a lower, laterally shifted object goal $[0.3,\,-0.6,\,0.12]^\top$\,m and, in addition, an extra tool-roll added to the \emph{right} arm's grasp so that its wrist joint $q_7$ starts close to its mechanical limit. Together these deliberately drive the right manipulator against two safety tasks at once.
+
+Fig.~\ref{fig:bm_stress_safety} confirms this. During the move-to-goal phase the right arm's joint-limit activation for $q_7$ rises off zero (to $\approx 0.4$) and stays engaged, while the altitude activation of both arms climbs and saturates at $1$ as the low goal drags the end-effectors down onto the 15\,cm floor. The left arm's joints, by contrast, stay clear of their limits. The right manipulator is therefore constrained simultaneously by its $q_7$ joint limit and by the altitude task.
+
+Because these inequality tasks outrank the goal-reaching Tool Task, the object is \emph{not} allowed to reach the 12\,cm goal: the altitude task holds the end-effectors at $\approx 15$\,cm and the goal is sacrificed to safety. Crucially, Fig.~\ref{fig:bm_stress_constraint} shows that the highest-priority Bimanual Rigid Constraint is preserved throughout — the inter-tool distance stays locked at the object length even while the right arm is pinned against two limits. This is exactly the intended behaviour of the priority hierarchy (rigid constraint $>$ joint limits $>$ altitude $>$ goal): the lowest-priority objective yields first, and the rigid grasp is never broken.
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=0.85\textwidth]{bm_plot_vel_left.png}
+    \caption{Left arm: actual end-effector velocity (solid) vs desired object velocity (dashed). During Phase~1 the desired reference is zero while the arm moves to the grasp. At the Phase~1/2 transition the actual velocity shows a transient as the rigid constraint engages, then settles toward the commanded object velocity. During Phase~3 both converge to zero.}
+    \label{fig:bm_vel_left}
+\end{figure}
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=0.85\textwidth]{bm_plot_vel_right.png}
+    \caption{Right arm: actual end-effector velocity (solid) vs desired object velocity (dashed). The right arm shows the same qualitative behaviour as the left, consistent with the rigid-body model enforced by the Bimanual Rigid Constraint.}
+    \label{fig:bm_vel_right}
+\end{figure}
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=0.85\textwidth]{bm_plot_constraint.png}
+    \caption{Constraint verification. \emph{Top:} inter-tool distance; it converges to the object length and stays constant once the constraint is active. \emph{Bottom:} binary activation of the Bimanual Rigid Constraint — an instantaneous jump from 0 to 1 at the Phase~1/2 boundary, and back to 0 at the Phase~2/3 boundary.}
+    \label{fig:bm_constraint}
+\end{figure}
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=0.85\textwidth]{bm_plot_safety.png}
+    \caption{Safety task activations during the normal run. \emph{Top:} altitude activations for both arms (remain at zero). \emph{Middle and bottom:} per-joint activation for the left and right arms respectively (all remain at zero). No safety constraint is triggered in the normal run, confirming that the goal and grasp configuration are well within the safe operating region.}
+    \label{fig:bm_safety}
+\end{figure}
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=0.85\textwidth]{bm_stress_safety.png}
+    \caption{Stress test: safety activations. The right arm's $q_7$ joint-limit activation (bottom) rises and stays engaged during the move-to-goal phase, while the altitude activation of both arms (top) saturates at 1. The right manipulator is thus constrained by two safety tasks at once; the left arm's joint limits (middle) stay inactive.}
+    \label{fig:bm_stress_safety}
+\end{figure}
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=0.85\textwidth]{bm_stress_constraint.png}
+    \caption{Stress test: constraint verification. Despite the right arm being pinned against both its $q_7$ joint limit and the altitude floor, the inter-tool distance (top) stays locked at the object length and the constraint activation (bottom) remains binary. The rigid grasp is preserved under stress.}
+    \label{fig:bm_stress_constraint}
+\end{figure}
+
+\clearpage
+
+\section{Exercise 3: Cooperative Manipulation}
+
+The cooperative manipulation task involves two Franka Panda arms controlled by two independent TPIK algorithms — one per arm — connected at the velocity level through an explicit coordination policy. Unlike the bimanual case in Exercise 2, there is no single combined Jacobian: each arm reasons about its own joint velocities, and the coupling between arms is achieved by computing, at each control step, a cooperative velocity target that both arms should track simultaneously. The arm frames and tool frames are defined identically to Exercise 2. The object is centred at ${}^w\vec{o}_o = [0.5,\,0,\,0.59]^\top$\,m with a length of 6\,cm; the target position is ${}^w\vec{o}_g = [0.60,\,0.40,\,0.48]^\top$\,m. Each tool frame is rotated by $20^\circ$ about $y$ at the grasp. A minimum end-effector altitude of 15\,cm is enforced per arm.
+
+\subsection{Q1: Report the unified hierarchy of tasks used and their priorities in each action. Report clearly which action is used by TPIK1 and TPIK2 in the cooperative algorithm.}
+
+Each arm has its own independent TPIK with four tasks, listed in the same priority order for both TPIK1 (left arm) and TPIK2 (right arm). Table~\ref{tbl:coop_hierarchy} reports the unified hierarchy. To implement the coordination policy, each arm actually runs \textit{two} action managers in parallel during Phase~2 — a non-cooperative and a cooperative one — serving distinct roles.
+
+\begin{table}[htb]
+    \caption{Cooperative manipulation: task hierarchy per action, applied identically by TPIK1 (left arm) and TPIK2 (right arm). $\mathcal{A}_1$ = Reach (non-cooperative), $\mathcal{A}_2$ = Cooperative Motion, $\mathcal{A}_3$ = Stop. Lower number = higher priority; blank = task deactivated.}
+    \label{tbl:coop_hierarchy}
+    \begin{center}
+        \footnotesize
+        \begin{tabular}{ccccc}
+            \toprule
+            Task & Type & $\mathcal{A}_{1}$ & $\mathcal{A}_{2}$ & $\mathcal{A}_{3}$ \\
+            \midrule
+            Cooperative Velocity Tracking & E &   & 1 &   \\
+            \hdashline
+            Joint Limits                  & I & 1 & 2 &   \\
+            \hdashline
+            Min Altitude                  & I & 2 & 3 & 1 \\
+            \hdashline
+            Tool Task                     & E & 3 &   &   \\
+            \bottomrule
+        \end{tabular}
+    \end{center}
+\end{table}
+
+The two action managers operate as follows:
+
+\begin{itemize}
+    \item \textbf{Non-cooperative action manager ($\mathcal{A}_1$ tasks):} computes the velocity each arm would produce if acting independently, subject only to its own safety constraints (joint limits and altitude) and its individual motion goal (Tool Task). During Phase~1 this is the actual command sent to the joints. During Phase~2 it is called as a sub-step — without applying the result to the robot — to compute the non-cooperative end-effector velocity $\dot{\vec{x}}_{nc,i}$, representing what each arm ``wishes'' to do based solely on its own state.
+
+    \item \textbf{Cooperative action manager ($\mathcal{A}_2$ / $\mathcal{A}_3$ tasks):} produces the actual joint velocities sent to the arm in Phases~2 and 3. Its top-priority equality task, Cooperative Velocity Tracking, drives the end-effector to track the cooperative velocity $\dot{\vec{x}}_{coop,i}$ output by the coordination policy. Joint limits and altitude remain below it as safety backstops.
+\end{itemize}
+
+In Phase~1, both TPIK1 and TPIK2 run only their non-cooperative managers, each reaching its grasp point independently. In Phase~2, at each control step the algorithm: (i) solves each arm's non-cooperative manager and evaluates the resulting tool-frame velocity $\dot{\vec{x}}_{nc,i} = {}^w\mat{J}_{t,i}\,\dot{\vec{q}}_{nc,i}$, which — under the assumption of ideal velocity exchange through the rigid grasp — is taken as that arm's estimate of the object velocity; (ii) blends the two estimates into a single consensus velocity through the coordination policy, weighting each arm by its deviation from the desired object velocity, so that the arm forced to deviate more (e.g.\ by a safety task) draws the consensus toward what it can actually achieve; (iii) projects the consensus onto the motion space common to both arms to obtain a feasible cooperative velocity for each one; (iv) commands each arm's cooperative manager to track its cooperative velocity. In Phase~3 both managers switch to $\mathcal{A}_3$.
+
+\subsection{Q2: Comment the behaviour of the robots, using relevant plots.}
+
+The simulation runs for 20\,s and is divided into three phases (Reach, Cooperative Motion, Stop), marked by vertical dashed lines in all plots. In the figures, the curves labelled \emph{Independent} correspond to the non-cooperative velocities, and those labelled \emph{Coordinated} to the cooperative velocities.
+
+\textbf{Phase 1 — Reach ($t = 0$ to $\sim$6\,s):}
+TPIK1 and TPIK2 run independently under their non-cooperative managers. In Figs.~\ref{fig:coop_arm1_intent} and \ref{fig:coop_arm2_intent}, the desired object velocity (circles) is zero — no object motion is commanded yet — while the non-cooperative end-effector velocities (solid lines) are non-zero as each arm moves toward its grasp point. The two arms do not communicate at this stage; each simply minimises the distance to its own grasp target within its own safety constraints.
+
+\textbf{Phase 2 — Cooperative Motion ($t \approx 6$ to $\sim$9.5\,s):}
+Once both arms reach their grasp points within tolerance, the coordination policy described in Q1 activates and produces, at each step, a cooperative velocity target for each arm.
+
+Figs.~\ref{fig:coop_arm1_execution} and \ref{fig:coop_arm2_execution} compare each arm's non-cooperative velocity (circles) with the coordinated velocity (solid) produced by the policy. For Arm~1, the two nearly coincide: its independent solution is already close to the consensus, so coordination barely changes its command. For Arm~2, the coordinated velocity departs visibly from the non-cooperative one — the policy has reshaped Arm~2's commanded motion to keep it consistent with Arm~1 and with the rigid object constraint. This is precisely the difference the assignment asks to expose: in at least one arm, the coordinated and independent velocities clearly differ.
+
+The safety activations corroborate this redistribution. In Fig.~\ref{fig:coop_arm2_constraint} (upper subplot), while Arm~2 tracks the coordinated velocity its joint-limit task activates (cyan), whereas in the purely independent solution the same activation stays near zero (magenta): following the cooperative command brings Arm~2 closer to a joint limit than it would reach on its own. Arm~1 shows no such activation (Fig.~\ref{fig:coop_arm1_constraint}), consistent with its coordinated and non-cooperative velocities nearly coinciding.
+
+Throughout Phase~2, the inter-tool distance converges to the object length and remains constant (lower subplots of Figs.~\ref{fig:coop_arm1_constraint} and \ref{fig:coop_arm2_constraint}), confirming that the rigid kinematic constraint is satisfied even when one arm's velocity is partially constrained by a safety task.
+
+\textbf{Phase 3 — Stop ($t \approx 9.5$\,s onward):}
+Both arms receive zero velocity commands; only the minimum altitude tasks remain active to prevent residual drift.
+
+\textbf{Stress test — one manipulator against multiple joint limits.}
+To stress the coordination policy, the mission is repeated at the nominal goal but with an extra tool-roll added to Arm~2's grasp, which drives that arm against \emph{two} joint limits at once. Fig.~\ref{fig:coop_stress_arm2} shows that during the cooperative phase Arm~2 activates $q_7$ (rising to $\approx 0.8$) and, later, $q_2$ ($\approx 0.35$) simultaneously, whereas Arm~1 stays completely free — no joint-limit or altitude activation at all (Fig.~\ref{fig:coop_stress_arm1}). This is the asymmetric situation the assignment calls for: one manipulator pinned against multiple limits, the other unconstrained.
+
+The effect on the coordination is clear in the same figures. Arm~2's coordinated velocity departs markedly from its independent (non-cooperative) velocity, because its cooperative TPIK must satisfy the two joint-limit tasks while tracking the cooperative target; it can no longer reproduce the velocity it would command in isolation. Arm~1's coordinated and independent velocities, in contrast, remain close, since Arm~1 has spare freedom. The coordination policy therefore shifts the burden of the object motion onto the less-constrained Arm~1 — exactly the intended behaviour. The inter-tool distance holds near the object length throughout the cooperative phase; the transient excursion visible earlier occurs during the independent reach phase, as Arm~2 reorients its wrist to the skewed grasp, and settles before cooperation begins, so the rigid grasp is preserved during the coordinated motion.
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=0.85\textwidth]{coop_stress_arm2_execution.png}
+    \caption{Stress test, Arm~2 (stressed): independent (circles) vs coordinated (solid) velocities (top two rows), safety activations (third row), and inter-tool distance (bottom). Two joint limits activate during the cooperative phase — $q_7$ ($\approx 0.8$) and $q_2$ ($\approx 0.35$) — and the coordinated velocity diverges clearly from the independent one, the signature of the coordination policy reshaping Arm~2's command.}
+    \label{fig:coop_stress_arm2}
+\end{figure}
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=0.85\textwidth]{coop_stress_arm1_execution.png}
+    \caption{Stress test, Arm~1 (free): same layout as Fig.~\ref{fig:coop_stress_arm2}. No joint-limit or altitude activation occurs, and the coordinated velocity stays close to the independent one — the coordination policy leaves the unconstrained arm essentially undisturbed while it absorbs the object motion that the stressed Arm~2 cannot provide.}
+    \label{fig:coop_stress_arm1}
+\end{figure}
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=0.85\textwidth]{coop_arm1_intent.png}
+    \caption{Arm 1 intent analysis: desired object velocity (circles) vs non-cooperative end-effector velocity (solid lines), for angular (top) and linear (bottom) components. During Phase~1 the desired object velocity is zero while the arm moves to the grasp. During Phase~2 the non-cooperative velocity is the velocity Arm~1 would produce independently, before coordination.}
+    \label{fig:coop_arm1_intent}
+\end{figure}
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=0.85\textwidth]{coop_arm2_intent.png}
+    \caption{Arm 2 intent analysis: same layout as Fig.~\ref{fig:coop_arm1_intent}. Arm~2 shows a similar Phase~1 pattern, reaching the grasp at approximately the same time as Arm~1.}
+    \label{fig:coop_arm2_intent}
+\end{figure}
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=0.85\textwidth]{coop_arm1_execution.png}
+    \caption{Arm 1 execution analysis: non-cooperative velocity (circles) vs coordinated velocity (solid) for angular (top) and linear (second row) components; safety activations during cooperative execution (third row); inter-tool distance (bottom). For Arm~1, the non-cooperative and cooperative velocities are nearly identical, indicating that Arm~1's independent solution was already consistent with the cooperative object motion.}
+    \label{fig:coop_arm1_execution}
+\end{figure}
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=0.85\textwidth]{coop_arm2_execution.png}
+    \caption{Arm 2 execution analysis: same layout as Fig.~\ref{fig:coop_arm1_execution}. A visible divergence between the non-cooperative (circles) and coordinated (solid) velocities appears during Phase~2 — the signature of the coordination policy reshaping Arm~2's command. The joint-limit activation in the safety subplot shows that tracking this coordinated velocity also drives Arm~2 toward a limit.}
+    \label{fig:coop_arm2_execution}
+\end{figure}
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=0.85\textwidth]{coop_arm1_constraint.png}
+    \caption{Arm 1 safety and constraint check. \emph{Top:} comparison of altitude and joint-limit activations under the independent (dashed) and cooperative (solid) executions — both remain near zero for Arm~1 during the cooperative phase, confirming it is not under safety stress. \emph{Bottom:} inter-tool distance converges to the object length and remains constant.}
+    \label{fig:coop_arm1_constraint}
+\end{figure}
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=0.85\textwidth]{coop_arm2_constraint.png}
+    \caption{Arm 2 safety and constraint check. \emph{Top:} under independent execution (dashed) no joint limit activates; under cooperative execution (solid cyan) a joint limit rises, indicating that tracking the cooperative velocity brings Arm~2 closer to its limit than it would reach independently. This is the key observable distinguishing the coordination policy from simple independent control. \emph{Bottom:} inter-tool distance holds at the object length despite the safety activation, confirming the rigid constraint is maintained.}
+    \label{fig:coop_arm2_constraint}
+\end{figure}
+
+
+\end{document}
+
+
